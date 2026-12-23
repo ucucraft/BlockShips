@@ -19,7 +19,22 @@ public final class CountryShipAccess {
         }
     }
 
+    /** The configured block limit, lowered to the player's era limit when Countries sets one. */
+    public static int maxCustomBlocks(Player player, int configured) {
+        if (Bukkit.getPluginManager().getPlugin("Countries") == null) return configured;
+        try {
+            return Math.min(configured, WithCountries.maxCustomBlocks(player));
+        } catch (NoClassDefFoundError | NoSuchMethodError olderCountries) {
+            return configured;
+        }
+    }
+
     private static final class WithCountries {
+        static int maxCustomBlocks(Player player) {
+            ShipEraAccess policy = Bukkit.getServicesManager().load(ShipEraAccess.class);
+            return policy == null ? Integer.MAX_VALUE : policy.maxCustomShipBlocks(player);
+        }
+
         static boolean allowed(Player player, String id) {
             ShipEraAccess policy = Bukkit.getServicesManager().load(ShipEraAccess.class);
             if (policy != null) return policy.mayUse(player, id);

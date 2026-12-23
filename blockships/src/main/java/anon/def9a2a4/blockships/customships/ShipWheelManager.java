@@ -1880,7 +1880,8 @@ public class ShipWheelManager {
             case LOCK -> { /* fall through to the scan-and-freeze tail below */ }
         }
 
-        int maxShipSize = ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-ship-size", 1000);
+        int maxShipSize = anon.def9a2a4.blockships.CountryShipAccess.maxCustomBlocks(player,
+            ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-ship-size", 1000));
         int maxScanSize = ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-scan-size", 5000);
         ShipDetector.ShipDetectionResult scan =
             new ShipDetector(maxShipSize, maxScanSize).detectShipDetailed(wheelLoc, ShipGlue.gluedCells(wheelBlock));
@@ -2458,11 +2459,21 @@ public class ShipWheelManager {
         // only leaves this scan's membership, never the glue offsets — so the refusals below it (the banner
         // re-read, the per-cell WorldGuard gate, mechanism rollback) can all abort this assembly without
         // having changed anything about the neighbour's wheel.
+        // The country's era caps the block count; the hook sees the final cell set, before anything is captured.
+        int eraMaxBlocks = anon.def9a2a4.blockships.CountryShipAccess.maxCustomBlocks(player, Integer.MAX_VALUE);
+        int[] cellCount = {0};
+        java.util.function.Consumer<Set<Location>> preCapture = cells -> {
+            excludeForeignWheels(wheelData, player, cells);
+            cellCount[0] = cells.size();
+        };
         BlockStructureScanner.ScanResult scan = wheelData.isLocked()
-            ? BlockStructureScanner.scanFrozen(wheelLoc, wheelData.getFacing(),
-                cells -> excludeForeignWheels(wheelData, player, cells))
-            : BlockStructureScanner.scanStructure(wheelLoc, wheelData.getFacing(),
-                cells -> excludeForeignWheels(wheelData, player, cells));
+            ? BlockStructureScanner.scanFrozen(wheelLoc, wheelData.getFacing(), preCapture)
+            : BlockStructureScanner.scanStructure(wheelLoc, wheelData.getFacing(), preCapture);
+        if (scan != null && cellCount[0] > eraMaxBlocks) {
+            player.sendMessage("§cShip too large for your country's era: §f" + cellCount[0] + " §7/ §f" + eraMaxBlocks
+                + " §7blocks. Reach a later era for bigger ships.");
+            return false;
+        }
         if (scan == null || scan.model().parts.isEmpty()) {
             player.sendMessage(wheelData.isLocked()
                 ? "§cNothing left of the locked structure — unlock the wheel and re-detect."
@@ -3320,7 +3331,8 @@ public class ShipWheelManager {
         }
 
         // Get max ship size from config
-        int maxShipSize = ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-ship-size", 1000);
+        int maxShipSize = anon.def9a2a4.blockships.CountryShipAccess.maxCustomBlocks(player,
+            ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-ship-size", 1000));
         int maxScanSize = ((BlockShipsPlugin) plugin).getConfig().getInt("custom-ships.max-scan-size", 5000);
 
         // Membership per the same rules assembly uses, so the preview never disagrees with what actually
