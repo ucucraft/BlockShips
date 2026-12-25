@@ -1644,14 +1644,14 @@ public class ShipInstance {
                     //    the wasAssembled guard on the destroyOnDeath arm above: never act on a record the
                     //    teardown already resolved. (verifyWheelLanded can also have removed the record —
                     //    nothing landed, so there is nothing of ours to break; skipping is right there too.)
-                    //    Only the break is skipped: the explosions and the return below must still run, or
+                    //    Only the break is skipped: the explosions and the return must still run, or
                     //    the prefab fallback would drop a third item.
+                    //    The explosions go first: the wheel drops where they happen, and they used to burn it.
+                    // 5. Spawn explosions at saved locations
+                    spawnDestructionExplosions(world, explosionLocations);
                     if (manager.getWheelById(wheelData.getWheelId()) != null) {
                         manager.breakWheelBlock(wheelData);
                     }
-
-                    // 5. Spawn explosions at saved locations
-                    spawnDestructionExplosions(world, explosionLocations);
                     return;
                 }
             }

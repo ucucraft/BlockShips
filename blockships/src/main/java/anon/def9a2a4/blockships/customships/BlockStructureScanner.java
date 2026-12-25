@@ -596,7 +596,8 @@ public class BlockStructureScanner {
      * <ul>
      *   <li>Driver: the block behind the wheel, else the one under that, else the wheel's own cell. A 26.3 cushion
      *       sitting in the cell behind the wheel (at wheel height) makes its carrier block the driver seat.</li>
-     *   <li>Passengers: every {@code isSeat} block in {@code blocks} order, then every cushion's carrier block.</li>
+     *   <li>Passengers: every {@code isSeat} block in {@code blocks} order (the block under it when it has no
+     *       collider of its own, like a carpet), then every cushion's carrier block.</li>
      *   <li>One seat per block, the driver first.</li>
      * </ul>
      */
@@ -611,7 +612,8 @@ public class BlockStructureScanner {
             Block b = blocks.get(i);
             positionToBlockIndex.put((b.getX() - wx) + "," + (b.getY() - wy) + "," + (b.getZ() - wz), i);
             BlockData data = captureData(b);
-            if (configManager.getProperties(b.getType(), data).isSeat()) seatBlocks.add(i);
+            if (configManager.getProperties(b.getType(), data).isSeat())
+                seatBlocks.add(anon.def9a2a4.blockships.CushionSupport.carrier(blocks, i));
         }
 
         // Fallback is the wheel's own cell — looked up, not assumed to be index 0 (blocks can come in any order).

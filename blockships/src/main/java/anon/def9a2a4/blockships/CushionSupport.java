@@ -53,6 +53,21 @@ public final class CushionSupport {
         return out;
     }
 
+    /**
+     * The block a seat block's rider sits on: the block itself, or the one below when it has no collider of its
+     * own (a carpet). Without this a carpet counted as a seat in the docked preview and nobody could sit on it.
+     * The index stays as it is when nothing in the list can carry the seat.
+     */
+    public static int carrier(List<Block> blocks, int seatIdx) {
+        try {
+            Block carrier = anon.def9a2a4.corelib.CushionSeats.carrierBlockFor(blocks.get(seatIdx));
+            int found = carrier == null ? -1 : blocks.indexOf(carrier);
+            return found < 0 ? seatIdx : found;
+        } catch (LinkageError ignored) {
+            return seatIdx;
+        }
+    }
+
     /** True when this server has cushions (26.3+) and defCoreLib supports them. */
     public static boolean available() {
         try {

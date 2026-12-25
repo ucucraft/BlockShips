@@ -19,7 +19,9 @@ public final class WoodTypeUtil {
         if (blockName == null || targetWoodType == null) return blockName;
         for (String wood : WOOD_TYPES) {
             if (blockName.startsWith(wood + "_")) {
-                return blockName.replaceFirst("^" + wood, targetWoodType);
+                String swapped = blockName.replaceFirst("^" + wood, targetWoodType);
+                // Mangrove roots have no counterpart in the other woods, and the name must stay a block's.
+                return org.bukkit.Material.getMaterial(swapped) != null ? swapped : blockName;
             }
         }
         return blockName;
