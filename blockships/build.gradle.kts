@@ -58,11 +58,15 @@ logger.lifecycle("defCoreLib: $defCoreLibJar")
 dependencies {
     compileOnly(files(findProperty("countriesJar") ?: "../../ucucraft-countries/build/libs/countries-1.3.0.jar"))
     // compileOnly("io.papermc.paper:paper-api:26.1.2.build.60-stable")
-    compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    compileOnly("io.papermc.paper:paper-api:26.4.1.build.90-beta")
     // compileOnly("io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT")
     compileOnly("net.dmulloy2:ProtocolLib:5.4.0")
     // Optional soft-dependency: region protection integration (never shaded).
-    compileOnly("com.sk89q.worldguard:worldguard-bukkit:7.0.17")
+    // Not transitive: WorldGuard pins Guava and Gson strictly to older versions than Paper's.
+    compileOnly("com.sk89q.worldguard:worldguard-bukkit:7.0.17") { isTransitive = false }
+    compileOnly("com.sk89q.worldguard:worldguard-core:7.0.17") { isTransitive = false }
+    compileOnly("com.sk89q.worldedit:worldedit-core:7.3.18") { isTransitive = false }
+    compileOnly("com.sk89q.worldedit:worldedit-bukkit:7.3.18") { isTransitive = false }
     // defCoreLib Mechanism engine — see the source selection block above.
     compileOnly(files(defCoreLibJar))
     implementation("org.bstats:bstats-bukkit:3.1.0")
@@ -75,12 +79,12 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // Paper is compileOnly for main, but tests need it on the runtime classpath to load the classes they
     // exercise (BlockFace, Location's arithmetic, and so on).
-    testImplementation("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    testImplementation("io.papermc.paper:paper-api:26.4.1.build.90-beta")
     testImplementation(files(defCoreLibJar))
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    options.release.set(21)
+    options.release.set(25)
 }
 
 tasks.test {
