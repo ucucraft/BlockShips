@@ -246,11 +246,6 @@ public class ShipPhysics {
     // Reusable Locations for physics calculations - reduces GC pressure
     private Location workLocation = null;
     private Location workLocation2 = null;  // Second work location for buoyancy (hull check vs water scan)
-    // Third work location, for the falling ground sweep. Kept separate because the sweep runs from
-    // inside handleBuoyancy and from the flight path, both of which sit downstream of hullInWater
-    // (workLocation) and findWaterSurfaceY (workLocation2) — sharing one would put two probes on the
-    // same object in a single tick, which is the sort of thing that works until someone reorders a call.
-    private Location workLocation3 = null;
 
     public ShipPhysics(ShipInstance ship) {
         this.ship = ship;
@@ -384,52 +379,72 @@ public class ShipPhysics {
         return workLocation2;
     }
 
-    private Location reuseLocation3(Location source) {
-        workLocation3 = reuseLocationInto(workLocation3, source);
-        return workLocation3;
-    }
+    /** A hull this far (or less) inside a block is standing on it, not buried in a hillside. */
+    private static final double FLOOR_TOLERANCE = 0.5;
+    /** Fastest a hull that ended up slightly inside its floor is lifted back onto it, in blocks per tick. */
+    private static final float FLOOR_LIFT = 0.25f;
 
     /**
      * Trim a downward step so the hull lands on the first solid block it would pass through.
      *
-     * <p>The old check sampled a single point 0.1 blocks under the hull <em>before</em> the move, which
-     * only works while the step is smaller than the probe. It never was, quite: at the old 0.3 cap a
-     * ship already buried itself up to 0.2 blocks on every landing, and anything faster passes clean
-     * through a one-block floor — the probe sees air above it on one tick and air below it on the next.
-     * Since the whole point of the flight rework is to let ships fall faster, sweeping is a prerequisite
-     * rather than a refinement.
+     * <p>The path is swept rather than probed at one point: a fast fall would otherwise pass clean
+     * through a one-block floor between two ticks.
      *
-     * <p>Returns the largest (least negative) step that keeps the hull above the block it would hit, or
-     * {@code vy} unchanged when the path is clear. Positive velocities pass through untouched.
+     * <p>Every collider's column counts, not just the Ship's Wheel's. With the wheel's alone, a ship
+     * whose wheel hung over a hole, a cave mouth or the edge of a bank sank with its whole hull through
+     * the land beside it.
      *
-     * <p>Known limitation, unchanged from the check it replaces: this probes the wheel's column only, so
-     * a hull with an overhanging keel can still clip terrain outside that column. Making it
-     * footprint-aware means sampling the model's bottom blocks and belongs with the collision work.
+     * <p>Returns the largest (least negative) step that keeps the hull above the blocks it would hit, or
+     * {@code vy} unchanged when the path is clear. A hull slightly inside its floor gets a small positive
+     * step back onto it. Positive velocities pass through untouched.
      */
     private float clampFallToGround(Location vehicleLoc, float vy) {
         if (vy >= 0f) return vy;
+        World world = vehicleLoc.getWorld();
         // bottomOffset, not minY: a wheeled hull lands on its tyres, which can reach below the keel.
         double hullY = vehicleLoc.getY() + bottomOffset();
-        int from = (int) Math.floor(hullY - 0.001);   // the block the hull is standing in/on right now
-        int to = (int) Math.floor(hullY + vy);        // the block it would end up in
-        Location probe = reuseLocation3(vehicleLoc);
+        float step = columnFall(world, vehicleLoc.getX(), vehicleLoc.getZ(), hullY, vy);
+        if (step >= 0f) return Math.min(step, FLOOR_LIFT);
+        for (org.bukkit.util.BoundingBox box : ship.colliderBoxes()) {
+            // The centre column only: a box grazing a cliff by a hair must not hang the ship on it.
+            // A collider can reach lower than the block it stands for, never lower than the hull.
+            // Never a lift from here either, for the same reason.
+            step = Math.max(step, Math.min(0f, columnFall(world, box.getCenterX(), box.getCenterZ(),
+                Math.max(box.getMinY(), hullY), step)));
+            if (step >= 0f) return 0f;
+        }
+        return step;
+    }
+
+    private static float columnFall(World world, double wx, double wz, double bottom, float vy) {
+        int bx = (int) Math.floor(wx), bz = (int) Math.floor(wz);
+        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) return 0f;  // unloaded: hold still, never a sync load
+        return fallStep(y -> world.getBlockAt(bx, y, bz).getType().isSolid(), bottom, vy);
+    }
+
+    /**
+     * The Bukkit-free core of {@link #clampFallToGround} for one column: how far a hull with its underside
+     * at {@code bottom} may move when it wants to fall by {@code vy}.
+     *
+     * <p>A block whose top is well above the underside is terrain the hull is buried in, not its floor;
+     * the sweep goes on to the block below, so such a ship can still settle. But a hull only slightly
+     * inside a block is standing on it. Parking rounds the height to a quarter block, which can put it
+     * there, and skipping that block too let the ship sink one block deeper every time it was parked.
+     */
+    static float fallStep(java.util.function.IntPredicate solidAt, double bottom, float vy) {
+        int from = (int) Math.floor(bottom - 0.001);   // the block the hull is standing in/on right now
+        int to = (int) Math.floor(bottom + vy);        // the block it would end up in
         for (int y = from; y >= to; y--) {
-            probe.setY(y);
-            if (!probe.getBlock().getType().isSolid()) continue;
-            // Rest exactly on this block's top face rather than wherever the step happened to end.
-            float allowed = (float) ((y + 1) - hullY);
-            // A block whose top is ABOVE the hull is not a floor under it — the hull is inside terrain.
-            // Keep looking rather than treating it as ground: clamping to 0 here pinned such a ship at
-            // its altitude permanently, unable to descend by any input, after it flew into a hillside
-            // or was recovered inside a block. Let it fall to a real surface; ShipCollision handles the
-            // horizontal extraction.
-            if (allowed > 0f) continue;
-            // Snap to rest rather than returning a hair's-breadth negative. The float rounding of
-            // (y+1)-hullY, and the 0.001 tolerance above, can both leave a residue of ~1e-9 to -0.001 —
-            // too small to move the ship (update() ignores steps under 0.001) but enough to fail the
-            // settle test, which pins wasVerticallyMoving true for the rest of the voyage and stops
-            // refreshCarrierTracking ever firing on landing.
-            return allowed > -0.001f ? 0f : allowed;
+            if (!solidAt.test(y)) continue;
+            double allowed = (y + 1) - bottom;
+            if (allowed > FLOOR_TOLERANCE) continue;
+            if (allowed > 0.001) {
+                if (solidAt.test(y + 1)) continue;     // inside a wall, not on a floor
+                return (float) allowed;
+            }
+            // Snap to rest rather than returning a hair's-breadth residue: too small to move the ship but
+            // enough to fail the settle test, which would stop refreshCarrierTracking firing on landing.
+            return allowed > -0.001 ? 0f : (float) Math.max(allowed, vy);
         }
         return vy;
     }
@@ -751,7 +766,7 @@ public class ShipPhysics {
             currentYVelocity = rise < 0.001 ? 0f : (float) Math.min(rise, config.landStepUpSpeed);
         } else {
             // Falling: gravity with terminal velocity, landing on the sampled ground rather than
-            // passing it (clampFallToGround only sweeps the Ship's Wheel column).
+            // passing it (clampFallToGround ignores slab and step heights).
             currentYVelocity = Math.max(currentYVelocity - GRAVITY_PER_TICK, -config.maxSinkSpeed);
             if (support.valid() && bottom + currentYVelocity < support.targetY()) {
                 currentYVelocity = (float) (support.targetY() - bottom);
@@ -811,6 +826,11 @@ public class ShipPhysics {
             } else {
                 float targetVelocity = (float) (yDifference * config.buoyancyStrength);
                 currentYVelocity = currentYVelocity * (1.0f - config.buoyancyDamping) + targetVelocity * config.buoyancyDamping;
+                // Ground stops it here too. The water found can lie under a beach or in a cave below the
+                // land the hull has run onto, and settling toward it would drag the ship through the floor.
+                if (currentYVelocity < 0f) {
+                    currentYVelocity = Math.min(0f, clampFallToGround(vehicleLoc, currentYVelocity));
+                }
             }
         } else {
             // Out of water and unsupported: fall. Terminal velocity and the swept landing are shared
