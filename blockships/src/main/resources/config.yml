@@ -83,7 +83,7 @@ recipe-unlock:
 custom-ships:
   collision-offset: [0.5, 0, 0.5]    # Additional offset for collision boxes
   assembly-nudge-height: 0.2  # Teleport nearby players up by this amount on assemble/disassemble (0 to disable)
-  max-ship-size: 1000  # Maximum number of blocks in a custom ship
+  max-ship-size: 1500  # Maximum number of blocks in a custom ship
   max-scan-size: 5000  # Maximum blocks to scan when ship exceeds limit (for reporting actual size)
 
   # What happens when a custom ship is destroyed (health reaches 0)
@@ -387,12 +387,13 @@ custom-items:
     recipe:
       pattern:
         - " C "
-        - "CGC"
-        - "MCL"
+        - "CBC"
+        - "ICL"
       ingredients:
+        # Only what an Iron Age country can craft: compasses and gold come later.
         C: [COPPER_INGOT]
-        G: [GOLD_INGOT]
-        M: [COMPASS]
+        B: [IRON_BLOCK]
+        I: [IRON_INGOT]
         L: [LEAD]
       result-name: "Ship Wheel"
       result-item: PLAYER_HEAD

@@ -93,7 +93,7 @@ Spawn ready-to-use ships, with customizable banners/colors/wood types:
 
 | Item                                                              | Recipe                                                   |
 | :---------------------------------------------------------------- | :------------------------------------------------------- |
-| **Ship Wheel**                        | ![Ship Wheel](docs/assets/crafting/ship_wheel.png)       |
+| **Ship Wheel**<br>*4 copper ingots around an iron block; iron ingot bottom left, lead bottom right* | — |
 | **Small Ship**<br>*Wood type, banner customizable*                | ![Small Ship](docs/assets/crafting/small_ship.png)       |
 | **Large Ship**<br>*Wood type, banner customizable*                | ![Large Ship](docs/assets/crafting/large_ship.png)       |
 | **Ship Balloon**<br>*Wool color customizable*                   | ![Ship Balloon](docs/assets/crafting/ship_balloon.png)   |
